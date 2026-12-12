@@ -17,9 +17,12 @@ Conditions:
      traffic to detour south via UAV1/UAV3. A UAV can't see another UAV's own
      jam reading, only its position/alive flag/link strength, so this isn't
      reactively solvable from the local observation -- it has to be learned.
-  C  relay failure: UAV 3 (500,600), the south chain's middle relay -- the one
-     B's detour now depends on. With it gone, south-origin traffic has to route
-     back through UAV2, the exact slot B just taught the policy to avoid.
+  C  relay failure: UAV 3 AND UAV 5 (500,600 and 250,550), the whole south relay
+     chain -- the one B's detour now depends on. Failing only UAV3 left an easy
+     one-hop detour straight to UAV5 (532 m, still clears the SINR threshold),
+     so nothing forced a real choice; with both gone, UAV1's only viable way
+     out is back through UAV2 (403 m, SINR ~15 -- confirmed no other shortcut
+     exists), the exact slot B just taught the policy to avoid.
   D  UNSEEN: mobile channel-sweeping jammer + UAV 0 fails
 """
 import numpy as np
@@ -55,7 +58,7 @@ SENSORS = np.concatenate([
     rng0.normal([820, 700], 70, (8, 2)),
     np.column_stack([rng0.uniform(600, 950, 4), rng0.uniform(150, 850, 4)])]).clip(0, AREA)
 
-FAILED = {"A": [], "B": [], "C": [3], "D": [0]}
+FAILED = {"A": [], "B": [], "C": [3, 5], "D": [0]}
 
 
 def gain_lin(d3):

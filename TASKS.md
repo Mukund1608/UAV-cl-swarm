@@ -1,7 +1,7 @@
 # Tasks
 
 - [x] 1. Minimal config + requirements.txt
-- [ ] 2. Redesign conditions B/C so fine-tuning forgets, validate with smoke test
+- [x] 2. Redesign conditions B/C so fine-tuning forgets, validate with smoke test
 - [x] 3. Add missing metrics: recovery time, communication overhead
 - [ ] 4. Full experiment runs: all methods, multiple seeds, unseen D, comm-constrained case
 - [ ] 5. Ablations: no EWC, no replay

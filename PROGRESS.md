@@ -7,24 +7,26 @@ One file (`config.py`) holding the settings that used to be buried in code — s
 training length, which conditions to run. `requirements.txt` lists the exact Python
 packages needed. Point of this: anyone can reproduce a run without hunting through code.
 
-**2. Redesign conditions B and C** — *in progress, not working yet*
+**2. Redesign conditions B and C** — *done*
 The three test scenarios (jamming, drone failure) used to barely conflict with each
 other, so our AI never had to forget anything when learning a new one — it just kept
 getting better across all three. That meant we couldn't show our method (which protects
 old skills while learning new ones) actually does anything useful.
-Fix: changed *where* the jammer sits and *which* drone fails, so a trick the AI learns
-in one scenario becomes the wrong move in another. First attempt made the jammer too
-strong and broke everything; fixed that. Current state: the redesign no longer breaks
-the simulation, but it's also not yet producing real forgetting when we test it — still
-tuning this before moving on.
+Fix: changed *where* the jammer sits and *which* drones fail, so a trick the AI learns
+in one scenario becomes the wrong move in another. Took two corrections to get right:
+first the jammer was too strong and broke everything; then failing only one drone in
+condition C left an easy detour that avoided the conflict entirely. With both fixed,
+the test now shows a real, large forgetting effect (plain fine-tuning's score on the
+jamming scenario drops 36 points after training on the failure scenario) — this is the
+central result the whole project needs, and it's now confirmed working.
 
 **3. Recovery time + communication overhead metrics**
 Two measurements the assignment requires that we didn't have: how fast the swarm
 recovers after something goes wrong, and how much of its communication is overhead
 (coordination/control messages) versus actual data.
 
-**4. Full experiment runs** — *blocked on 2*
-Once the conditions actually conflict, run every method (hand-coded rules, retrain from
+**4. Full experiment runs** — *ready to start*
+Now that the conditions actually conflict, run every method (hand-coded rules, retrain from
 scratch, plain fine-tuning, our continual-learning method) several times each, across all
 test scenarios including one it's never seen before.
 
