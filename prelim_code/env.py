@@ -11,8 +11,15 @@ UAV->BS bandwidth is shared and split with the bandwidth price from HW part (a).
 
 Conditions:
   A  nominal
-  B  static jammer on channels {0,1}
-  C  relay failure (UAV 1 access + UAV 4 relay fail)
+  B  static broadband jammer sitting on UAV 2's slot (500,400) -- the north relay
+     chain's chokepoint (UAV0 -> UAV2 -> UAV4 -> BS). Blocks every channel for
+     anyone relaying INTO UAV2 (receiver-indexed jam), forcing north-origin
+     traffic to detour south via UAV1/UAV3. A UAV can't see another UAV's own
+     jam reading, only its position/alive flag/link strength, so this isn't
+     reactively solvable from the local observation -- it has to be learned.
+  C  relay failure: UAV 3 (500,600), the south chain's middle relay -- the one
+     B's detour now depends on. With it gone, south-origin traffic has to route
+     back through UAV2, the exact slot B just taught the policy to avoid.
   D  UNSEEN: mobile channel-sweeping jammer + UAV 0 fails
 """
 import numpy as np
@@ -35,6 +42,8 @@ GAMMA_TH = 10 ** (3 / 10)                # 3 dB outage threshold
 RISK_MARGIN = 10 ** (3 / 10)             # links within 3 dB of outage are "at risk"
 P_HOVER, P_MOVE = 1.0, 0.5               # normalized propulsion energy per slot
 W = dict(deliv=1.0, delay=0.2, energy=0.1, risk=0.2)   # objective weights w1..w4
+CTRL_BITS_PER_LINK = 32.0                # header bits per active transmission (relay/chan/power id)
+CTRL_BITS_BROADCAST = 16.0               # bandwidth-price broadcast, once per slot (M6 comm overhead)
 
 MOVES = np.array([[0, 1], [0, -1], [1, 0], [-1, 0], [0, 0]], float) * V_MOVE
 
@@ -46,7 +55,7 @@ SENSORS = np.concatenate([
     rng0.normal([820, 700], 70, (8, 2)),
     np.column_stack([rng0.uniform(600, 950, 4), rng0.uniform(150, 850, 4)])]).clip(0, AREA)
 
-FAILED = {"A": [], "B": [], "C": [1, 4], "D": [0]}
+FAILED = {"A": [], "B": [], "C": [3], "D": [0]}
 
 
 def gain_lin(d3):
@@ -67,7 +76,12 @@ class UAVSwarmEnv:
     # ---------------- jammer ----------------
     def jammer(self):
         if self.cond == "B":
-            return np.array([400.0, 500.0]), [0, 1], 10 ** (17 / 10)
+            # 9 dB, not the 17 dB used for D: at 17 dB the jammer also blocks UAV3
+            # (200 m away, the south-chain detour), collapsing the whole swarm
+            # instead of just forcing a reroute. Checked numerically (not just by
+            # position) that at 9 dB UAV2 stays blocked (SINR ~0.9, well under the
+            # 3 dB/~2.0 threshold) while UAV3 stays usable (SINR ~5.6).
+            return np.array([500.0, 400.0]), list(range(N_CH)), 10 ** (9 / 10)
         if self.cond == "D":
             ang = 2 * np.pi * self.t / 40.0
             pos = np.array([450 + 200 * np.cos(ang), 500 + 250 * np.sin(ang)])
@@ -76,7 +90,12 @@ class UAVSwarmEnv:
         return None, [], 0.0
 
     def set_condition(self, cond):
+        """Switch condition mid-episode (for in-mission before/during/after measurement,
+        M3). Re-applies the new condition's failure set immediately; the jammer already
+        reads self.cond dynamically each step."""
         self.cond = cond
+        self.alive = np.ones(N_UAV, bool)
+        self.alive[FAILED[cond]] = False
 
     def reset(self):
         self.t = 0
@@ -195,6 +214,7 @@ class UAVSwarmEnv:
         # 5) transmit (oldest first), packets move one hop per slot
         incoming = np.zeros((N_UAV, D_MAX + 1))
         delivered, delay_sum = 0.0, 0.0
+        n_active_tx, pkts_sent_total = 0, 0.0
         for i in np.where(al)[0]:
             c = cap[i]
             sent = np.zeros(D_MAX + 1)
@@ -205,12 +225,19 @@ class UAVSwarmEnv:
                 if c <= 0:
                     break
             self.queue[i] -= sent
+            if sent.sum() > 0:
+                n_active_tx += 1
+                pkts_sent_total += sent.sum()
             if relay[i] == 0:
                 delivered += sent.sum()
                 delay_sum += (sent * (np.arange(D_MAX + 1) + 1)).sum()
             else:
                 incoming[relay[i] - 1] += sent
         self.queue += incoming
+        # M6 communication overhead: control bits (per-link header + the shared
+        # bandwidth-price broadcast) vs. data bits actually carried this slot.
+        data_bits = pkts_sent_total * PKT * 1e6
+        ctrl_bits = n_active_tx * CTRL_BITS_PER_LINK + CTRL_BITS_BROADCAST
         # packets sitting at a failed UAV are lost
         self.queue[~al] = 0
         # 6) aging + deadline expiry
@@ -230,7 +257,8 @@ class UAVSwarmEnv:
         info = dict(gen=n_gen, delivered=delivered, delay_slots=delay_sum / max(delivered, 1e-9) if delivered else np.nan,
                     energy=e.sum(), risk=risk, lost_uncovered=lost_uncovered, expired=expired,
                     jam_obs=float(np.log10(1 + self.jam[1:][al]).max(1).mean()) if al.any() else 0.0,
-                    frac_dead=1 - al.mean(), price=self.price, links=int(links.sum()))
+                    frac_dead=1 - al.mean(), price=self.price, links=int(links.sum()),
+                    ctrl_bits=ctrl_bits, data_bits=data_bits)
         return self.obs(), reward, self.t >= T_EP, info
 
 

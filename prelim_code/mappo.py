@@ -117,7 +117,8 @@ class ContinualMAPPO:
             for k, e in enumerate(envs):
                 o, r, _, info = e.step(a[k])
                 nobs.append(o); rews.append(r)
-                for key in ("gen", "delivered", "energy", "risk", "jam_obs", "frac_dead"):
+                for key in ("gen", "delivered", "energy", "risk", "jam_obs", "frac_dead",
+                            "ctrl_bits", "data_bits"):
                     stats[key] += info[key]
                 if info["delivered"] > 0:
                     stats["delay_w"] += info["delay_slots"] * info["delivered"]
@@ -131,6 +132,7 @@ class ContinualMAPPO:
                        delay=stats["delay_w"] / max(stats["delivered"], 1e-9),
                        energy_per_pkt=stats["energy"] / max(stats["delivered"], 1e-9),
                        risk=stats["risk"] / n,
+                       comm_overhead=stats["ctrl_bits"] / max(stats["ctrl_bits"] + stats["data_bits"], 1e-9),
                        detect_stat=stats["jam_obs"] / n + 3.0 * stats["frac_dead"] / n)
         return B, summary
 
@@ -253,6 +255,10 @@ class ContinualMAPPO:
         return evaluate_policy(lambda e: self.act(e.obs(), e.relay_mask(), greedy=True)[0],
                                cond, episodes, comm_drop, seed)
 
+    def evaluate_transition(self, cond_before, cond_after, **kw):
+        return evaluate_transition(lambda e: self.act(e.obs(), e.relay_mask(), greedy=True)[0],
+                                   cond_before, cond_after, **kw)
+
 
 def evaluate_policy(policy, cond, episodes=8, comm_drop=0.0, seed=12345):
     s = collections.defaultdict(float)
@@ -262,11 +268,53 @@ def evaluate_policy(policy, cond, episodes=8, comm_drop=0.0, seed=12345):
         while not done:
             _, r, done, info = e.step(policy(e))
             s["ret"] += r
-            for k in ("gen", "delivered", "energy", "risk"):
+            for k in ("gen", "delivered", "energy", "risk", "ctrl_bits", "data_bits"):
                 s[k] += info[k]
             if info["delivered"] > 0:
                 s["delay_w"] += info["delay_slots"] * info["delivered"]
     return dict(pdr=s["delivered"] / max(s["gen"], 1), ret=s["ret"] / episodes,
                 delay=s["delay_w"] / max(s["delivered"], 1e-9),
                 energy_per_pkt=s["energy"] / max(s["delivered"], 1e-9),
-                risk=s["risk"] / (episodes * T_EP))
+                risk=s["risk"] / (episodes * T_EP),
+                comm_overhead=s["ctrl_bits"] / max(s["ctrl_bits"] + s["data_bits"], 1e-9))
+
+
+# ------------------------------------------------------------ M3: in-mission recovery
+def evaluate_transition(policy, cond_before, cond_after, switch_slot=100, total_slots=200,
+                         episodes=4, window=10, eps=0.1, recover_slots=10, comm_drop=0.0,
+                         seed=30000):
+    """Measure delivery ratio through an in-mission condition change at `switch_slot`
+    (env.set_condition, not a fresh reset), per docs/task2_metrics.md M3:
+      T_rec        = first slot after the change where windowed PDR stays >= (1-eps)*PDR_pre
+                     for `recover_slots` consecutive slots (None if it never recovers)
+      dip_depth    = PDR_pre - min(PDR) during the post-change window
+      resil_loss   = sum(max(PDR_pre - PDR(t), 0)) over the post-change window
+    PDR(t) is a sliding `window`-slot delivery ratio, averaged over `episodes` runs so a
+    single episode's Poisson packet-generation noise doesn't dominate the curve.
+    """
+    curves = []
+    for ep in range(episodes):
+        e = UAVSwarmEnv(cond_before, seed=seed + ep, comm_drop=comm_drop)
+        gen_w, deliv_w = collections.deque(maxlen=window), collections.deque(maxlen=window)
+        pdr_t = np.zeros(total_slots)
+        for t in range(total_slots):
+            if t == switch_slot:
+                e.set_condition(cond_after)
+            _, _, _, info = e.step(policy(e))
+            gen_w.append(info["gen"]); deliv_w.append(info["delivered"])
+            pdr_t[t] = sum(deliv_w) / max(sum(gen_w), 1e-9)
+        curves.append(pdr_t)
+    pdr_t = np.mean(curves, axis=0)
+    pdr_pre = float(pdr_t[max(0, switch_slot - window):switch_slot].mean())
+    post = pdr_t[switch_slot:]
+    dip_depth = float(pdr_pre - post.min())
+    thresh = (1 - eps) * pdr_pre
+    recovered = post >= thresh
+    t_rec = None
+    for t in range(len(post) - recover_slots + 1):
+        if recovered[t:t + recover_slots].all():
+            t_rec = int(t)
+            break
+    resil_loss = float(np.clip(pdr_pre - post, 0, None).sum())
+    return dict(pdr_pre=pdr_pre, dip_depth=dip_depth, t_rec=t_rec, resil_loss=resil_loss,
+                pdr_series=pdr_t.tolist())
