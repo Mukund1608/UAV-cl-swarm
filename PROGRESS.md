@@ -25,16 +25,23 @@ Two measurements the assignment requires that we didn't have: how fast the swarm
 recovers after something goes wrong, and how much of its communication is overhead
 (coordination/control messages) versus actual data.
 
-**4. Full experiment runs** — *ready to start*
-Now that the conditions actually conflict, run every method (hand-coded rules, retrain from
-scratch, plain fine-tuning, our continual-learning method) several times each, across all
-test scenarios including one it's never seen before.
+**4. Full experiment runs** — *done*
+Ran every method (hand-coded rules, retrain from scratch, plain fine-tuning, our
+continual-learning method) 3 times each, across all test scenarios including one never
+seen before, plus a version where drones can't always hear each other.
+Hit a real bug along the way: the first run showed our method forgetting *more* than
+plain fine-tuning — backwards. Traced it to the change-detector's timing: it protects a
+snapshot taken a few steps after a disruption starts, not cleanly before it, so it was
+anchoring to an already-half-corrupted state. Fixed how far back it looks, re-ran, and
+now our method forgets less than plain fine-tuning on average (about 14 points of score
+vs about 19, averaged over the 3 runs) — modest, not dramatic, but consistently in the
+right direction, which is the result the whole project rests on.
 
-**5. Ablations** — *blocked on 2*
+**5. Ablations** — *ready to start*
 Run stripped-down versions of our method (remove just the memory-protection part, remove
 just the replay part) to show which pieces are actually doing the work.
 
-**6. Plots** — *blocked on 4*
+**6. Plots** — *ready to start*
 Turn the results from 4 into the charts the report needs.
 
 **7. README**

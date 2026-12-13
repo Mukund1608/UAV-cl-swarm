@@ -77,7 +77,7 @@ class ContinualMAPPO:
         self.replay_obs = np.zeros((0, OBS), np.float32)
         self.replay_mask = np.zeros((0, N_RELAY), bool)
         self.replay_logits = np.zeros((0, sum(HEADS)), np.float32)
-        self.history = collections.deque(maxlen=6)    # (weights, obs sample, masks) snapshots
+        self.history = collections.deque(maxlen=20)   # (weights, obs sample, masks) snapshots
         self.cusum = None
         self.detections = []
 
@@ -154,8 +154,19 @@ class ContinualMAPPO:
         return False
 
     # ------------------------------------------------------------ consolidation (EWC + replay)
-    def consolidate(self, steps_back=1):
-        """Protect the policy as it was BEFORE the detected change."""
+    def consolidate(self, steps_back=15):
+        """Protect the policy as it was BEFORE the detected change.
+
+        CUSUM has detection lag (observed 1-4 iterations in practice): check_change
+        only returns True a few iterations after the real change, so steps_back=1
+        (the old default) grabbed a snapshot already a little into the NEW condition,
+        not the clean end-of-previous-condition weights. That snapshot is what EWC's
+        Fisher info and the replay buffer get built from, so a mistimed anchor means
+        a stronger penalty just locks in a half-corrupted state harder, not a cleaner
+        one -- this was silently masked before because B/C didn't conflict enough for
+        it to matter. steps_back=15 (with history's maxlen raised to 20) reaches back
+        comfortably past the lag while staying within the previous condition's own
+        training window (conditions run 40-60 iterations each)."""
         if len(self.history) < steps_back + 1:
             return
         weights, obs, mask = self.history[-(steps_back + 1)]
