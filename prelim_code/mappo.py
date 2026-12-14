@@ -303,19 +303,25 @@ def evaluate_transition(policy, cond_before, cond_after, switch_slot=100, total_
     PDR(t) is a sliding `window`-slot delivery ratio, averaged over `episodes` runs so a
     single episode's Poisson packet-generation noise doesn't dominate the curve.
     """
-    curves = []
+    curves, mob_curves = [], []
     for ep in range(episodes):
         e = UAVSwarmEnv(cond_before, seed=seed + ep, comm_drop=comm_drop)
         gen_w, deliv_w = collections.deque(maxlen=window), collections.deque(maxlen=window)
         pdr_t = np.zeros(total_slots)
+        kappa_t = np.zeros(total_slots)
         for t in range(total_slots):
             if t == switch_slot:
                 e.set_condition(cond_after)
-            _, _, _, info = e.step(policy(e))
+            al = e.alive.copy()
+            act = policy(e)
+            kappa_t[t] = (act[al, 0] != 4).mean() if al.any() else 0.0   # move index 4 = hover
+            _, _, _, info = e.step(act)
             gen_w.append(info["gen"]); deliv_w.append(info["delivered"])
             pdr_t[t] = sum(deliv_w) / max(sum(gen_w), 1e-9)
         curves.append(pdr_t)
+        mob_curves.append(kappa_t)
     pdr_t = np.mean(curves, axis=0)
+    kappa_t = np.mean(mob_curves, axis=0)
     pdr_pre = float(pdr_t[max(0, switch_slot - window):switch_slot].mean())
     post = pdr_t[switch_slot:]
     dip_depth = float(pdr_pre - post.min())
@@ -327,5 +333,9 @@ def evaluate_transition(policy, cond_before, cond_after, switch_slot=100, total_
             t_rec = int(t)
             break
     resil_loss = float(np.clip(pdr_pre - post, 0, None).sum())
+    # M8: mobility share (non-hover moves / all decisions) steady-state vs. during recovery
+    kappa_pre = float(kappa_t[max(0, switch_slot - window):switch_slot].mean())
+    kappa_recovery = float(kappa_t[switch_slot:switch_slot + recover_slots].mean())
     return dict(pdr_pre=pdr_pre, dip_depth=dip_depth, t_rec=t_rec, resil_loss=resil_loss,
-                pdr_series=pdr_t.tolist())
+                pdr_series=pdr_t.tolist(), kappa_pre=kappa_pre, kappa_recovery=kappa_recovery,
+                kappa_series=kappa_t.tolist())

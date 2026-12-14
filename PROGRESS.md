@@ -37,9 +37,15 @@ now our method forgets less than plain fine-tuning on average (about 14 points o
 vs about 19, averaged over the 3 runs) — modest, not dramatic, but consistently in the
 right direction, which is the result the whole project rests on.
 
-**5. Ablations** — *ready to start*
-Run stripped-down versions of our method (remove just the memory-protection part, remove
-just the replay part) to show which pieces are actually doing the work.
+**5. Ablations** — *done*
+Ran stripped-down versions (replay only, EWC only) to see which piece is actually doing
+the work. Hit the same kind of timing bug as task 4: a freshly-built ablation agent's
+change detector started with no memory of what "normal" looked like, so for some runs it
+never fired at all and both variants silently became plain fine-tuning (identical
+results — a dead giveaway something was wrong). Fixed by carrying over the shared
+agent's detector state when cloning it. Re-ran on 1 seed (time-constrained, labeled as
+such): replay-only showed no forgetting at all, EWC-only still forgot about 6 points —
+suggesting replay is doing more of the protective work than EWC in this setup.
 
 **6. Plots** — *ready to start*
 Turn the results from 4 into the charts the report needs.

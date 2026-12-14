@@ -6,10 +6,9 @@ metrics C3 added (comm_overhead comes through automatically via evaluate_policy;
 recovery/dip/resilience-loss is computed separately below for the B->C transition,
 where the forgetting conflict actually lives).
 
-Settings come from config.py at the repo root, not hardcoded here.
+Settings come from config.py (same directory), not hardcoded here.
 """
 import json, time, os, sys
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import config as CFG
 from mappo import ContinualMAPPO, evaluate_policy
 from env import heuristic_policy
@@ -96,7 +95,7 @@ if __name__ == "__main__":
 
     for seed in CFG.SEEDS:
         R["per_seed"][seed] = run_seed(seed)
-        json.dump(R, open(os.path.join(os.path.dirname(__file__), "..", "results", "results_main.json"), "w"),
+        json.dump(R, open(os.path.join(os.path.dirname(__file__), "..", "documents", "figures", "results_main.json"), "w"),
                    default=float, indent=1)
         log(f"saved after seed {seed}")
 

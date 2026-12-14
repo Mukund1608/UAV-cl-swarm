@@ -1,0 +1,62 @@
+[
+ {
+  "method": "Static / reactive",
+  "pdr_C_mean": 0.0,
+  "pdr_C_std": 0.0,
+  "pdr_D_mean": 0.35403026819785927,
+  "pdr_D_std": 0.0,
+  "forgetting_mean": 0.0,
+  "forgetting_std": 0.0,
+  "commdrop_mean": 0.0,
+  "comm_overhead_mean": 1.0,
+  "t_rec_mean": 0.0,
+  "t_rec_never_pct": 0.0,
+  "dip_depth_mean": 0.0,
+  "resil_loss_mean": 0.0
+ },
+ {
+  "method": "Retrain from scratch",
+  "pdr_C_mean": 0.8742450411699059,
+  "pdr_C_std": 0.17784436831318942,
+  "pdr_D_mean": 0.4519412669748892,
+  "pdr_D_std": 0.033903332100234905,
+  "forgetting_mean": 0.43104215244786387,
+  "forgetting_std": 0.016012077621726663,
+  "commdrop_mean": null,
+  "comm_overhead_mean": 3.5891701923751334e-05,
+  "t_rec_mean": null,
+  "t_rec_never_pct": null,
+  "dip_depth_mean": null,
+  "resil_loss_mean": null
+ },
+ {
+  "method": "Naive fine-tuning",
+  "pdr_C_mean": 0.9313872741550103,
+  "pdr_C_std": 0.0636643055439496,
+  "pdr_D_mean": 0.428355699627005,
+  "pdr_D_std": 0.059408538848909336,
+  "forgetting_mean": 0.1809062618412355,
+  "forgetting_std": 0.20221818746566675,
+  "commdrop_mean": 0.939110132386296,
+  "comm_overhead_mean": 3.259549913754194e-05,
+  "t_rec_mean": 0.0,
+  "t_rec_never_pct": 0.0,
+  "dip_depth_mean": -0.021529449765200104,
+  "resil_loss_mean": 0.011394961816460639
+ },
+ {
+  "method": "Continual MAPPO (ours)",
+  "pdr_C_mean": 0.880072039268973,
+  "pdr_C_std": 0.15731859743651083,
+  "pdr_D_mean": 0.31308840477115574,
+  "pdr_D_std": 0.1969172774081849,
+  "forgetting_mean": 0.15974135982969914,
+  "forgetting_std": 0.1850427531108063,
+  "commdrop_mean": 0.9299544964468137,
+  "comm_overhead_mean": 3.152138450259651e-05,
+  "t_rec_mean": 9.5,
+  "t_rec_never_pct": 33.333333333333336,
+  "dip_depth_mean": 0.3714887050389623,
+  "resil_loss_mean": 19.90399727582376
+ }
+]
